@@ -1,0 +1,48 @@
+{
+  "account": "acme-prod",
+  "resource_type": "ec2",
+  "resource_id": "i-f92b838775eb1ca74",
+  "run_id": "rt-demo-0001",
+  "mode": "apply",
+  "point": {
+    "source": "native",
+    "id": "ami-6a1cf203154b05662",
+    "created_at": "2026-12-22T21:42:02Z",
+    "size_gb": 15.0,
+    "candidatos": 1
+  },
+  "rpo_seconds": 25201.0,
+  "rpo_target_seconds": 86400.0,
+  "rto_seconds": 420.0,
+  "rto_target_seconds": 900,
+  "checks": [
+    {
+      "name": "estado running",
+      "ok": true,
+      "detail": "running"
+    },
+    {
+      "name": "status check de instancia",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "status check de sistema",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "sin IP publica",
+      "ok": true,
+      "detail": "ninguna"
+    }
+  ],
+  "verdict": "OK",
+  "restored_id": "i-d1e51654cda3b99c5",
+  "cleanup_confirmed": true,
+  "cleanup_detail": "i-d1e51654cda3b99c5 eliminado y confirmado (etiqueta restore-test-run=rt-demo-0001)",
+  "error": "",
+  "notes": [],
+  "est_cost_usd": 0.003,
+  "started_at": "2026-12-23T04:42:03Z"
+}

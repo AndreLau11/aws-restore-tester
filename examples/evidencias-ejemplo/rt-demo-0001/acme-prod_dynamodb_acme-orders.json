@@ -1,0 +1,38 @@
+{
+  "account": "acme-prod",
+  "resource_type": "dynamodb",
+  "resource_id": "acme-orders",
+  "run_id": "rt-demo-0001",
+  "mode": "apply",
+  "point": {
+    "source": "native",
+    "id": "arn:aws:dynamodb:us-east-1:123456789012:table/acme-orders/backup/01797975723063-fac6f768",
+    "created_at": "2026-12-22T21:42:03Z",
+    "size_gb": null,
+    "candidatos": 1
+  },
+  "rpo_seconds": 26879.937,
+  "rpo_target_seconds": 86400.0,
+  "rto_seconds": 95.0,
+  "rto_target_seconds": 1800.0,
+  "checks": [
+    {
+      "name": "tabla ACTIVE",
+      "ok": true,
+      "detail": "ACTIVE"
+    },
+    {
+      "name": "conteo de items vs origen",
+      "ok": true,
+      "detail": "origen=40 restaurada=40 diferencia=0.00% (tolerancia 5.0%, metodo describe)"
+    }
+  ],
+  "verdict": "OK",
+  "restored_id": "rtest-acme-orders-0001",
+  "cleanup_confirmed": true,
+  "cleanup_detail": "rtest-acme-orders-0001 eliminado y confirmado (etiqueta restore-test-run=rt-demo-0001)",
+  "error": "",
+  "notes": [],
+  "est_cost_usd": 1.2014,
+  "started_at": "2026-12-23T05:10:03Z"
+}

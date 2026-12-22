@@ -1,0 +1,15 @@
+{
+  "run_dir": "rt-demo-0001",
+  "algorithm": "SHA-256",
+  "files": {
+    "acme-prod_dynamodb_acme-orders.json": "744053673c97939f5534ff4da4a263c4bfcdb4848f1faee43ded1e7ab92b4877",
+    "acme-prod_dynamodb_acme-orders.md": "c780fe8226e368cc764d8e1ea30df6b85d3623e02551ae4ddc042c234e11d616",
+    "acme-prod_dynamodb_acme-sessions.json": "be4a7f39fc4ece9c844bfa7526fdf43d3757c28011a353e5ef981df5fd280719",
+    "acme-prod_dynamodb_acme-sessions.md": "6c451c4ce1b4e8b75fd09fff52ca9efbda5e6e8394a276e48aa178092eea471a",
+    "acme-prod_ec2_i-f92b838775eb1ca74.json": "d366cc889736da5b7d393a35ac121c7ad098f4f5739b1dfc2c72ff34593ea651",
+    "acme-prod_ec2_i-f92b838775eb1ca74.md": "2e39477df4fd3f9561d2a2ac6790b9f81efca02c45cf6f330e7f2c0dc605b147",
+    "acme-prod_rds_acme-orders-db.json": "cd4c32f5cea38cbece603f6e33d52ad432a6e30df2bd8445bd186db43caeae06",
+    "acme-prod_rds_acme-orders-db.md": "a8aa58750ab10320d18a4393367133ca3a858b5f3a7a90e484ca7c51d70d3c8f",
+    "resumen.md": "dc79c2221460795b6d4d03a4a2c41172118d1a31402e319165e79677a8a7cceb"
+  }
+}
