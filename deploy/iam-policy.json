@@ -1,0 +1,172 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LecturaParaDescubrirPuntosDeRecuperacion",
+      "Effect": "Allow",
+      "Action": [
+        "backup:ListRecoveryPointsByResource",
+        "backup:GetRecoveryPointRestoreMetadata",
+        "backup:DescribeRestoreJob",
+        "ec2:DescribeImages",
+        "ec2:DescribeInstances",
+        "ec2:DescribeInstanceStatus",
+        "ec2:DescribeVolumes",
+        "rds:DescribeDBSnapshots",
+        "rds:DescribeDBInstances",
+        "rds:ListTagsForResource",
+        "dynamodb:ListBackups",
+        "dynamodb:DescribeTable",
+        "dynamodb:ListTables",
+        "dynamodb:ListTagsOfResource",
+        "elasticache:DescribeSnapshots",
+        "elasticache:DescribeReplicationGroups",
+        "elasticache:ListTagsForResource"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ConteoExactoDynamoDBSoloSiUsasCountMethodScan",
+      "Effect": "Allow",
+      "Action": "dynamodb:Scan",
+      "Resource": "arn:aws:dynamodb:*:123456789012:table/*"
+    },
+    {
+      "Sid": "Ec2CrearCopiaDePruebaSoloEtiquetada",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": [
+        "arn:aws:ec2:*:123456789012:instance/*",
+        "arn:aws:ec2:*:123456789012:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": { "aws:RequestTag/restore-test": "true" },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": ["restore-test", "restore-test-run", "restore-test-ttl", "Name"]
+        }
+      }
+    },
+    {
+      "Sid": "Ec2UsarImagenesRedYTipos",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": [
+        "arn:aws:ec2:*::image/*",
+        "arn:aws:ec2:*:123456789012:subnet/SUBNET_DE_PRUEBAS",
+        "arn:aws:ec2:*:123456789012:security-group/SG_DE_PRUEBAS",
+        "arn:aws:ec2:*:123456789012:network-interface/*"
+      ]
+    },
+    {
+      "Sid": "Ec2EtiquetarSoloAlCrear",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": [
+        "arn:aws:ec2:*:123456789012:instance/*",
+        "arn:aws:ec2:*:123456789012:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": { "ec2:CreateAction": ["RunInstances"] }
+      }
+    },
+    {
+      "Sid": "Ec2BorrarSoloLoEtiquetadoComoPrueba",
+      "Effect": "Allow",
+      "Action": ["ec2:TerminateInstances", "ec2:DeleteVolume"],
+      "Resource": [
+        "arn:aws:ec2:*:123456789012:instance/*",
+        "arn:aws:ec2:*:123456789012:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": { "aws:ResourceTag/restore-test": "true" }
+      }
+    },
+    {
+      "Sid": "RdsRestaurarSoloConNombreDePruebaYEtiqueta",
+      "Effect": "Allow",
+      "Action": "rds:RestoreDBInstanceFromDBSnapshot",
+      "Resource": "arn:aws:rds:*:123456789012:db:rtest-*",
+      "Condition": {
+        "StringEquals": { "aws:RequestTag/restore-test": "true" }
+      }
+    },
+    {
+      "Sid": "RdsUsarSnapshotsGrupoDeSubredesYSg",
+      "Effect": "Allow",
+      "Action": "rds:RestoreDBInstanceFromDBSnapshot",
+      "Resource": [
+        "arn:aws:rds:*:123456789012:snapshot:*",
+        "arn:aws:rds:*:123456789012:subgrp:GRUPO_SUBREDES_PRUEBAS",
+        "arn:aws:ec2:*:123456789012:security-group/SG_DE_PRUEBAS"
+      ]
+    },
+    {
+      "Sid": "RdsEtiquetarYBorrarSoloNombresDePrueba",
+      "Effect": "Allow",
+      "Action": ["rds:AddTagsToResource", "rds:DeleteDBInstance"],
+      "Resource": "arn:aws:rds:*:123456789012:db:rtest-*"
+    },
+    {
+      "Sid": "DynamoDbRestaurarEtiquetarYBorrarSoloNombresDePrueba",
+      "Effect": "Allow",
+      "Action": ["dynamodb:RestoreTableFromBackup", "dynamodb:TagResource", "dynamodb:DeleteTable"],
+      "Resource": "arn:aws:dynamodb:*:123456789012:table/rtest-*"
+    },
+    {
+      "Sid": "DynamoDbLeerElBackupAlRestaurar",
+      "Effect": "Allow",
+      "Action": "dynamodb:RestoreTableFromBackup",
+      "Resource": "arn:aws:dynamodb:*:123456789012:table/*/backup/*"
+    },
+    {
+      "Sid": "ElastiCacheRestaurarEtiquetarYBorrarSoloNombresDePrueba",
+      "Effect": "Allow",
+      "Action": [
+        "elasticache:CreateReplicationGroup",
+        "elasticache:AddTagsToResource",
+        "elasticache:DeleteReplicationGroup"
+      ],
+      "Resource": "arn:aws:elasticache:*:123456789012:replicationgroup:rtest-*"
+    },
+    {
+      "Sid": "ElastiCacheUsarSnapshotsGrupoDeSubredesYSg",
+      "Effect": "Allow",
+      "Action": "elasticache:CreateReplicationGroup",
+      "Resource": [
+        "arn:aws:elasticache:*:123456789012:snapshot:*",
+        "arn:aws:elasticache:*:123456789012:subnetgroup:GRUPO_SUBREDES_PRUEBAS",
+        "arn:aws:ec2:*:123456789012:security-group/SG_DE_PRUEBAS"
+      ]
+    },
+    {
+      "Sid": "AwsBackupIniciarRestauracion",
+      "Effect": "Allow",
+      "Action": "backup:StartRestoreJob",
+      "Resource": "*"
+    },
+    {
+      "Sid": "PasarSoloElRolDeRestauracionDeAwsBackup",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::123456789012:role/AcmeBackupRestoreRole",
+      "Condition": {
+        "StringEquals": { "iam:PassedToService": "backup.amazonaws.com" }
+      }
+    },
+    {
+      "Sid": "NegarBorrarOTerminarLoQueNoEsDePrueba",
+      "Effect": "Deny",
+      "Action": [
+        "ec2:TerminateInstances",
+        "ec2:DeleteVolume",
+        "rds:DeleteDBInstance",
+        "dynamodb:DeleteTable",
+        "elasticache:DeleteReplicationGroup"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": { "aws:ResourceTag/restore-test": "true" }
+      }
+    }
+  ]
+}

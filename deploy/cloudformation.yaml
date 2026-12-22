@@ -1,0 +1,262 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  aws-restore-tester - rol de pruebas de restauracion (permisos acotados por etiqueta restore-test=true),
+  rol de AWS Backup para restaurar y red aislada de pruebas. Valores de ejemplo (Acme Corp): ajustalos.
+
+Parameters:
+  TrustedPrincipalArn:
+    Type: String
+    Default: arn:aws:iam::111111111111:role/AcmeCiRunner
+    Description: Quien puede asumir el rol (cuenta central, rol de CI o de SSO).
+  ExternalId:
+    Type: String
+    Default: ejemplo-external-id
+    NoEcho: true
+    Description: Recomendado en roles cross-account (evita el "confused deputy").
+  CreateTestNetwork:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: Crea una VPC aislada (sin internet) con 2 subredes para las copias de prueba.
+  TestVpcCidr:
+    Type: String
+    Default: 198.51.100.0/24
+    Description: Rango de DOCUMENTACION (RFC 5737); cambialo por uno privado de tu plan de direccionamiento.
+  TestSubnetACidr:
+    Type: String
+    Default: 198.51.100.0/25
+  TestSubnetBCidr:
+    Type: String
+    Default: 198.51.100.128/25
+  MaxSessionSeconds:
+    Type: Number
+    Default: 14400
+    MinValue: 3600
+    MaxValue: 43200
+
+Conditions:
+  MakeNetwork: !Equals [!Ref CreateTestNetwork, "true"]
+
+Resources:
+  # ------------------------------------------------------------------ red aislada de pruebas
+  TestVpc:
+    Type: AWS::EC2::VPC
+    Condition: MakeNetwork
+    Properties:
+      CidrBlock: !Ref TestVpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: false
+      Tags:
+        - { Key: Name, Value: acme-restore-test }
+        - { Key: purpose, Value: restore-test-network }
+
+  TestSubnetA:
+    Type: AWS::EC2::Subnet
+    Condition: MakeNetwork
+    Properties:
+      VpcId: !Ref TestVpc
+      CidrBlock: !Ref TestSubnetACidr
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: acme-restore-test-a }]
+
+  TestSubnetB:
+    Type: AWS::EC2::Subnet
+    Condition: MakeNetwork
+    Properties:
+      VpcId: !Ref TestVpc
+      CidrBlock: !Ref TestSubnetBCidr
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: acme-restore-test-b }]
+
+  TestSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: MakeNetwork
+    Properties:
+      GroupDescription: Copias de prueba de restauracion - sin entrada y sin salida
+      VpcId: !Ref TestVpc
+      # Sin reglas de entrada. La unica salida es hacia loopback para quitar el "todo permitido" por omision.
+      SecurityGroupEgress:
+        - { IpProtocol: "-1", CidrIp: 127.0.0.1/32, Description: "sin salida real" }
+      Tags: [{ Key: Name, Value: acme-restore-test }]
+
+  TestDbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Condition: MakeNetwork
+    Properties:
+      DBSubnetGroupName: acme-restore-test
+      DBSubnetGroupDescription: Subredes aisladas para restaurar RDS
+      SubnetIds: [!Ref TestSubnetA, !Ref TestSubnetB]
+
+  TestCacheSubnetGroup:
+    Type: AWS::ElastiCache::SubnetGroup
+    Condition: MakeNetwork
+    Properties:
+      CacheSubnetGroupName: acme-restore-test
+      Description: Subredes aisladas para restaurar ElastiCache
+      SubnetIds: [!Ref TestSubnetA, !Ref TestSubnetB]
+
+  # ------------------------------------------------------------------ rol de AWS Backup para restaurar
+  BackupRestoreRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: AcmeBackupRestoreRole
+      Description: Lo usa AWS Backup para ejecutar las restauraciones de prueba
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: backup.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref "AWS::AccountId" }
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores
+
+  # ------------------------------------------------------------------ rol del probador (minimo privilegio)
+  RestoreTesterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: AcmeRestoreTesterRole
+      MaxSessionDuration: !Ref MaxSessionSeconds
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !Ref TrustedPrincipalArn }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "sts:ExternalId": !Ref ExternalId }
+      Policies:
+        - PolicyName: restore-tester-minimo
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: LecturaParaDescubrirPuntosDeRecuperacion
+                Effect: Allow
+                Action:
+                  - backup:ListRecoveryPointsByResource
+                  - backup:GetRecoveryPointRestoreMetadata
+                  - backup:DescribeRestoreJob
+                  - ec2:DescribeImages
+                  - ec2:DescribeInstances
+                  - ec2:DescribeInstanceStatus
+                  - ec2:DescribeVolumes
+                  - rds:DescribeDBSnapshots
+                  - rds:DescribeDBInstances
+                  - rds:ListTagsForResource
+                  - dynamodb:ListBackups
+                  - dynamodb:DescribeTable
+                  - dynamodb:ListTables
+                  - dynamodb:ListTagsOfResource
+                  - elasticache:DescribeSnapshots
+                  - elasticache:DescribeReplicationGroups
+                  - elasticache:ListTagsForResource
+                Resource: "*"
+              - Sid: Ec2CrearCopiaDePruebaSoloEtiquetada
+                Effect: Allow
+                Action: ec2:RunInstances
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                Condition:
+                  StringEquals: { "aws:RequestTag/restore-test": "true" }
+              - Sid: Ec2UsarImagenesRedYTipos
+                Effect: Allow
+                Action: ec2:RunInstances
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*::image/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:subnet/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:security-group/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:network-interface/*"
+              - Sid: Ec2EtiquetarSoloAlCrear
+                Effect: Allow
+                Action: ec2:CreateTags
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                Condition:
+                  StringEquals: { "ec2:CreateAction": ["RunInstances"] }
+              - Sid: Ec2BorrarSoloLoEtiquetadoComoPrueba
+                Effect: Allow
+                Action: [ec2:TerminateInstances, ec2:DeleteVolume]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                Condition:
+                  StringEquals: { "aws:ResourceTag/restore-test": "true" }
+              - Sid: RdsRestaurarSoloConNombreDePruebaYEtiqueta
+                Effect: Allow
+                Action: rds:RestoreDBInstanceFromDBSnapshot
+                Resource: !Sub "arn:${AWS::Partition}:rds:*:${AWS::AccountId}:db:rtest-*"
+                Condition:
+                  StringEquals: { "aws:RequestTag/restore-test": "true" }
+              - Sid: RdsUsarSnapshotsGrupoDeSubredesYSg
+                Effect: Allow
+                Action: rds:RestoreDBInstanceFromDBSnapshot
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:rds:*:${AWS::AccountId}:snapshot:*"
+                  - !Sub "arn:${AWS::Partition}:rds:*:${AWS::AccountId}:subgrp:acme-restore-test"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:security-group/*"
+              - Sid: RdsEtiquetarYBorrarSoloNombresDePrueba
+                Effect: Allow
+                Action: [rds:AddTagsToResource, rds:DeleteDBInstance]
+                Resource: !Sub "arn:${AWS::Partition}:rds:*:${AWS::AccountId}:db:rtest-*"
+              - Sid: DynamoDbRestaurarEtiquetarYBorrarSoloNombresDePrueba
+                Effect: Allow
+                Action: [dynamodb:RestoreTableFromBackup, dynamodb:TagResource, dynamodb:DeleteTable]
+                Resource: !Sub "arn:${AWS::Partition}:dynamodb:*:${AWS::AccountId}:table/rtest-*"
+              - Sid: DynamoDbLeerElBackupAlRestaurar
+                Effect: Allow
+                Action: dynamodb:RestoreTableFromBackup
+                Resource: !Sub "arn:${AWS::Partition}:dynamodb:*:${AWS::AccountId}:table/*/backup/*"
+              - Sid: ElastiCacheRestaurarEtiquetarYBorrarSoloNombresDePrueba
+                Effect: Allow
+                Action:
+                  - elasticache:CreateReplicationGroup
+                  - elasticache:AddTagsToResource
+                  - elasticache:DeleteReplicationGroup
+                Resource: !Sub "arn:${AWS::Partition}:elasticache:*:${AWS::AccountId}:replicationgroup:rtest-*"
+              - Sid: ElastiCacheUsarSnapshotsGrupoDeSubredesYSg
+                Effect: Allow
+                Action: elasticache:CreateReplicationGroup
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:elasticache:*:${AWS::AccountId}:snapshot:*"
+                  - !Sub "arn:${AWS::Partition}:elasticache:*:${AWS::AccountId}:subnetgroup:acme-restore-test"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:security-group/*"
+              - Sid: AwsBackupIniciarRestauracion
+                Effect: Allow
+                Action: backup:StartRestoreJob
+                Resource: "*"
+              - Sid: PasarSoloElRolDeRestauracionDeAwsBackup
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt BackupRestoreRole.Arn
+                Condition:
+                  StringEquals: { "iam:PassedToService": backup.amazonaws.com }
+              - Sid: NegarBorrarOTerminarLoQueNoEsDePrueba
+                Effect: Deny
+                Action:
+                  - ec2:TerminateInstances
+                  - ec2:DeleteVolume
+                  - rds:DeleteDBInstance
+                  - dynamodb:DeleteTable
+                  - elasticache:DeleteReplicationGroup
+                Resource: "*"
+                Condition:
+                  StringNotEquals: { "aws:ResourceTag/restore-test": "true" }
+
+Outputs:
+  RestoreTesterRoleArn:
+    Value: !GetAtt RestoreTesterRole.Arn
+    Description: Ponlo en role_arn de config.yaml
+  BackupRestoreRoleArn:
+    Value: !GetAtt BackupRestoreRole.Arn
+    Description: Ponlo en backup_restore_role_arn de config.yaml
+  TestSubnetId:
+    Condition: MakeNetwork
+    Value: !Ref TestSubnetA
+  TestSecurityGroupId:
+    Condition: MakeNetwork
+    Value: !Ref TestSecurityGroup
