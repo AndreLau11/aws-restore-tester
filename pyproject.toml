@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aws-restore-tester"
+version = "0.1.0"
+description = "Prueba automaticamente que tus backups de AWS se pueden restaurar (EC2, RDS, DynamoDB, ElastiCache), mide RTO/RPO, deja evidencia con SHA-256 y limpia. Simulacro por defecto."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "boto3>=1.34",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-socket>=0.7",
+    "moto[ec2,rds,dynamodb,sts,backup]>=5.0",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+aws-restore-tester = "aws_restore_tester.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["aws_restore_tester*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Ningun test abre sockets: moto intercepta en proceso; Backup y ElastiCache se simulan con botocore Stubber.
+addopts = "-q --disable-socket"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501"]   # lineas largas toleradas (tablas y mensajes en espanol)

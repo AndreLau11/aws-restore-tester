@@ -1,0 +1,56 @@
+# Copia este archivo a config.yaml (ignorado por git) y ajustalo. TODOS los valores son ficticios.
+ttl_hours: 6                 # vida maxima de un recurso de prueba; el barrido (sweep) borra los vencidos
+wait_timeout_minutes: 90     # espera maxima por restauracion
+poll_seconds: 15
+output_dir: evidencias       # aqui van los .md/.json por prueba, el resumen y el manifest.json (SHA-256)
+
+# Tarifas para la estimacion de costo (opcional; los valores por omision son de lista aproximados)
+# pricing:
+#   rds_hour: 0.017
+
+accounts:
+  # --- Cuenta 1: credenciales del perfil local (sin assume-role)
+  - name: acme-prod
+    account_id: "111111111111"
+    region: us-east-1
+    profile: acme-restore-tester          # perfil de AWS CLI/SSO (opcional)
+    backup_restore_role_arn: arn:aws:iam::111111111111:role/AcmeBackupRestoreRole   # rol que usa AWS Backup
+    network:                              # red AISLADA de pruebas: sin ruta a internet, sin IP publica
+      subnet_id: subnet-0acme0000000000a
+      security_group_ids: [sg-0acme00000000000a]   # sin reglas de entrada
+      db_subnet_group: acme-restore-test
+      cache_subnet_group: acme-restore-test
+    objectives:                           # por omision para esta cuenta
+      rto_minutes: 60
+      rpo_hours: 24
+    resources:
+      - type: ec2
+        id: i-0acme000000000001
+        source: auto                      # auto | backup | native (elige el punto mas reciente entre los permitidos)
+        instance_type: t3.micro           # tamano de la copia de prueba (opcional)
+      - type: rds
+        id: acme-orders-db
+        rto_minutes: 45                   # objetivo propio de este recurso
+        rpo_hours: 12
+        validation_callback: "mis_validaciones:consulta_basica"   # opcional: f(endpoint, port) -> True | "motivo"
+      - type: dynamodb
+        id: acme-orders
+        count_method: describe            # describe (gratis, aproximado) | scan (exacto, consume lecturas)
+        count_tolerance_pct: 5
+      - type: elasticache
+        id: acme-sessions                 # ID del grupo de replicacion (Redis)
+        source: native
+
+  # --- Cuenta 2: multi-cuenta por assume-role (rol de pruebas en la cuenta destino)
+  - name: acme-staging
+    account_id: "123456789012"
+    region: eu-west-1
+    role_arn: arn:aws:iam::123456789012:role/AcmeRestoreTesterRole
+    external_id: ejemplo-external-id      # recomendado en roles cross-account
+    backup_restore_role_arn: arn:aws:iam::123456789012:role/AcmeBackupRestoreRole
+    network:
+      subnet_id: subnet-0acme0000000000b
+      security_group_ids: [sg-0acme00000000000b]
+    resources:
+      - type: dynamodb
+        id: acme-catalog
